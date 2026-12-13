@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>機率分布實驗室 · 中央極限定理</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:#0d1420;color:#e9eef7;line-height:1.55}
+header{padding:20px 16px 6px;max-width:980px;margin:auto}h1{margin:0;font-size:1.6rem}.sub{color:#9db1cf}
+main{max-width:980px;margin:auto;padding:12px 16px 32px}
+.card{background:#16202f;border:1px solid #2b3d55;border-radius:14px;padding:16px;margin:14px 0}
+.tabs{display:flex;flex-wrap:wrap;gap:8px}button,select,input{font:inherit}
+button{background:#22344d;color:#e9eef7;border:1px solid #3a5578;border-radius:999px;padding:8px 14px;cursor:pointer}
+button.on{background:#ffb020;color:#1c1400;border-color:#ffb020;font-weight:700}
+canvas{width:100%;height:auto;display:block;background:#0a111c;border:1px solid #2b3d55;border-radius:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 18px;margin-top:10px}
+label{font-size:.9rem;color:#c2cfe2;display:block}label b{color:#ffb020}
+input[type=range]{width:100%;accent-color:#ffb020}
+.stat{background:#0e1826;border-radius:10px;padding:10px 12px}.stat b{color:#6fe3a5;font-size:1.08rem}
+small,.note{color:#9db1cf}footer{max-width:980px;margin:auto;padding:0 16px 36px;color:#8496b3;font-size:.85rem}
+code{background:#0e1826;padding:1px 6px;border-radius:6px}
+</style>
+</head>
+<body>
+<header><h1>🎲 機率分布實驗室</h1><p class="sub">中央極限定理（CLT）、二項／卜瓦松／常態分布探索、大數法則——親手把隨機「跑」出規律來。</p></header>
+<main>
+<section class="card"><h2>🔔 中央極限定理 CLT</h2>
+<p class="note">不論原始分布長什麼樣（骰子的離散均勻、指數分布的長尾…），把 n 個獨立樣本取平均，重複很多次，平均值的分布都會趨近常態分布（鐘形曲線）。n 越大越像、越窄（標準差 = σ/√n）。</p>
+<div class="tabs" id="cltSrc">
+<button data-src="dice" class="on">🎲 骰子（1–6）</button>
+<button data-src="uniform">📏 均勻 U(0,1)</button>
+<button data-src="exponential">📉 指數 Exp(1)</button>
+</div>
+<div class="grid">
+<label>每組樣本數 n <b id="cltNVal">10</b><input type="range" id="cltN" min="1" max="100" step="1" value="10"></label>
+<label>重複組數 <b id="cltCountVal">2000</b><input type="range" id="cltCount" min="200" max="10000" step="200" value="2000"></label>
+</div>
+<p><button id="cltRun">▶️ 執行模擬</button></p>
+<canvas id="cltCv" width="880" height="420"></canvas>
+<div class="grid" id="cltStats"></div>
+</section>
+
+<section class="card"><h2>📊 分布探索器</h2>
+<div class="tabs" id="distTabs">
+<button data-dist="binomial" class="on">二項 Binomial</button>
+<button data-dist="poisson">卜瓦松 Poisson</button>
+<button data-dist="normal">常態 Normal</button>
+</div>
+<p class="note" id="distDesc"></p>
+<div class="grid" id="distSliders"></div>
+<canvas id="distCv" width="880" height="420"></canvas>
+<div class="grid" id="distStats"></div>
+<p class="note">小知識：二項分布 n 大、p 不極端時近似常態 N(np, np(1−p))；n 大、p 小而 np 固定時近似卜瓦松 Poisson(np)。拖動滑桿比較形狀！</p>
+</section>
+
+<section class="card"><h2>🪙 大數法則 LLN</h2>
+<p class="note">丟硬幣正面比例、擲骰子平均點數：次數越多，越貼近理論期望值。注意曲線前期大起大落、後期幾乎貼平——這不是「下一次會補回來」（賭徒謬誤），而是新結果被龐大的總數稀釋了。</p>
+<div class="tabs" id="llnTabs">
+<button data-lln="coin" class="on">🪙 硬幣正面比例（→ 0.5）</button>
+<button data-lln="dice">🎲 骰子平均點數（→ 3.5）</button>
+</div>
+<div class="grid"><label>試驗次數 <b id="llnTrialsVal">5000</b><input type="range" id="llnTrials" min="100" max="50000" step="100" value="5000"></label></div>
+<p><button id="llnRun">▶️ 執行模擬</button></p>
+<canvas id="llnCv" width="880" height="380"></canvas>
+<div class="grid" id="llnStats"></div>
+</section>
+</main>
+<footer>免責聲明：本頁為教育用途的機率模擬示範，使用瀏覽器內建偽隨機數產生器，結果每次略有不同；不構成賭博、投資或任何決策建議。所有計算皆在本機完成。</footer>
+<script>
+"use strict";
+// seeded RNG (mulberry32) for reproducible tests
+function makeRng(seed){let a=(seed>>>0)||1;return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function logGamma(z){ // Lanczos
+ const c=[0.99999999999980993,676.5203681218851,-1259.1392167224028,771.32342877765313,-176.61502916214059,12.507343278686905,-0.13857109526572012,9.9843695780195716e-6,1.5056327351493116e-7];
+ if(z<0.5)return Math.log(Math.PI/Math.sin(Math.PI*z))-logGamma(1-z);
+ z-=1;let x=c[0];for(let i=1;i<9;i++)x+=c[i]/(z+i);
+ const t=z+7.5;return 0.5*Math.log(2*Math.PI)+(z+0.5)*Math.log(t)-t+Math.log(x);
+}
+const logFact=n=>logGamma(n+1);
+function binomialPMF(k,n,p){if(k<0||k>n)return 0;
+ if(p===0)return k===0?1:0;if(p===1)return k===n?1:0;
+ return Math.exp(logFact(n)-logFact(k)-logFact(n-k)+k*Math.log(p)+(n-k)*Math.log(1-p));}
+function poissonPMF(k,lam){if(k<0)return 0;if(lam===0)return k===0?1:0;
+ return Math.exp(k*Math.log(lam)-lam-logFact(k));}
+function normalPDF(x,mu,sig){const z=(x-mu)/sig;return Math.exp(-0.5*z*z)/(sig*Math.sqrt(2*Math.PI));}
+function erf(x){const s=x<0?-1:1;x=Math.abs(x);
+ const t=1/(1+0.3275911*x);
+ const y=1-((((1.061405429*t-1.453152027)*t+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);
+ return s*y;}
+function normalCDF(x,mu,sig){return 0.5*(1+erf((x-mu)/(sig*Math.SQRT2)));}
+function distStats(dist,p){
+ if(dist==="binomial")return{mean:p.n*p.p,variance:p.n*p.p*(1-p.p)};
+ if(dist==="poisson")return{mean:p.lambda,variance:p.lambda};
+ return{mean:p.mu,variance:p.sigma*p.sigma};
+}
+function distBars(dist,p){
+ const bars=[];
+ if(dist==="binomial"){for(let k=0;k<=p.n;k++)bars.push({x:k,y:binomialPMF(k,p.n,p.p)});}
+ else if(dist==="poisson"){const hi=Math.max(10,Math.ceil(p.lambda+6*Math.sqrt(p.lambda)+4));
+   for(let k=0;k<=hi;k++)bars.push({x:k,y:poissonPMF(k,p.lambda)});}
+ else{const lo=p.mu-4*p.sigma,hi=p.mu+4*p.sigma,N=81;
+   for(let i=0;i<N;i++){const x=lo+(hi-lo)*i/(N-1);bars.push({x,y:normalPDF(x,p.mu,p.sigma)});}}
+ return bars;
+}
+const SOURCES={
+ dice:{label:"骰子",mean:3.5,variance:35/12,sample:r=>1+Math.floor(r()*6)},
+ uniform:{label:"均勻 U(0,1)",mean:0.5,variance:1/12,sample:r=>r()},
+ exponential:{label:"指數 Exp(1)",mean:1,variance:1,sample:r=>-Math.log(1-r())}
+};
+function cltRun(source,n,count,seed){
+ const src=SOURCES[source],rng=makeRng(seed==null?Math.floor(Math.random()*1e9):seed);
+ const means=[];
+ for(let i=0;i<count;i++){let s=0;for(let j=0;j<n;j++)s+=src.sample(rng);means.push(s/n);}
+ const m=means.reduce((a,b)=>a+b,0)/count;
+ const v=means.reduce((a,b)=>a+(b-m)*(b-m),0)/count;
+ return{means,sampleMean:m,sampleVar:v,sampleSd:Math.sqrt(v),
+   theoryMean:src.mean,theorySd:Math.sqrt(src.variance/n)};
+}
+function histogram(data,bins){
+ let lo=Math.min(...data),hi=Math.max(...data);if(hi===lo){hi=lo+1;}
+ const w=(hi-lo)/bins,out=[];
+ for(let i=0;i<bins;i++)out.push({x0:lo+i*w,x1:lo+(i+1)*w,count:0});
+ data.forEach(v=>{let i=Math.floor((v-lo)/w);if(i>=bins)i=bins-1;if(i<0)i=0;out[i].count++;});
+ out.forEach(b=>b.density=b.count/(data.length*w));
+ return out;
+}
+function llnRun(type,trials,seed){
+ const rng=makeRng(seed==null?Math.floor(Math.random()*1e9):seed);
+ const series=[];let sum=0;
+ const target=type==="coin"?0.5:3.5;
+ for(let i=1;i<=trials;i++){
+   sum+=type==="coin"?(rng()<0.5?1:0):1+Math.floor(rng()*6);
+   if(i<=200||i%Math.ceil(trials/600)===0||i===trials)series.push({n:i,avg:sum/i});
+ }
+ return{series,final:sum/trials,target,trials};
+}
+// ---- UI ----
+const $=id=>document.getElementById(id);
+function ctxOf(id){try{return $(id).getContext("2d");}catch(e){return null;}}
+let cltSource="dice",dist="binomial",llnType="coin";
+const distParams={binomial:{n:20,p:0.5},poisson:{lambda:4},normal:{mu:0,sigma:1}};
+const DIST_UI={
+ binomial:{desc:"二項分布：n 次獨立試驗、每次成功率 p，成功次數的分布。例：丟 20 次硬幣出現幾次正面。PMF：C(n,k)p^k(1−p)^(n−k)。",
+  sliders:[["n","試驗次數 n",1,100,1],["p","成功率 p",0.01,0.99,0.01]]},
+ poisson:{desc:"卜瓦松分布：單位時間平均發生 λ 次的事件，實際發生 k 次的機率。例：每小時平均 4 通客服電話。PMF：e^(−λ)λ^k/k!，平均數＝變異數＝λ。",
+  sliders:[["lambda","平均次數 λ",0.2,30,0.2]]},
+ normal:{desc:"常態分布：由平均數 μ 與標準差 σ 決定，鐘形對稱。約 68% 落在 μ±σ、95% 在 μ±2σ、99.7% 在 μ±3σ（經驗法則）。",
+  sliders:[["mu","平均數 μ",-5,5,0.1],["sigma","標準差 σ",0.2,3,0.1]]}
+};
+function drawBars(cvId,bars,curve,color){
+ const cv=$(cvId),ctx=ctxOf(cvId);if(!ctx)return;
+ const W=cv.width,H=cv.height,pad=46;
+ ctx.clearRect(0,0,W,H);
+ const xs=bars.map(b=>b.x),xmin=Math.min(...xs),xmax=Math.max(...xs);
+ let ymax=Math.max(...bars.map(b=>b.y));if(curve)ymax=Math.max(ymax,...curve.map(c=>c.y));
+ ymax*=1.12;if(ymax<=0)ymax=1;
+ const X=x=>pad+(x-xmin)/((xmax-xmin)||1)*(W-pad*1.4);
+ const Y=y=>H-36-y/ymax*(H-70);
+ ctx.strokeStyle="#3a5578";ctx.beginPath();ctx.moveTo(pad,14);ctx.lineTo(pad,H-36);ctx.lineTo(W-14,H-36);ctx.stroke();
+ const bw=Math.max(2,(W-pad*1.4)/bars.length*0.82);
+ ctx.fillStyle=color;
+ bars.forEach(b=>{const h=(H-36)-Y(b.y);ctx.fillRect(X(b.x)-bw/2,Y(b.y),bw,h);});
+ if(curve){ctx.strokeStyle="#ffb020";ctx.lineWidth=2.5;ctx.beginPath();
+   curve.forEach((c,i)=>i?ctx.lineTo(X(c.x),Y(c.y)):ctx.moveTo(X(c.x),Y(c.y)));ctx.stroke();}
+ ctx.fillStyle="#9db1cf";ctx.font="14px system-ui";
+ ctx.fillText(xmin.toFixed(xmax-xmin<3?2:0),pad-8,H-14);
+ ctx.fillText(xmax.toFixed(xmax-xmin<3?2:0),W-52,H-14);
+ ctx.fillText("機率／密度",8,20);
+}
+function runCLT(){
+ const n=+$("cltN").value,count=+$("cltCount").value;
+ $("cltNVal").textContent=n;$("cltCountVal").textContent=count;
+ const r=cltRun(cltSource,n,count);
+ const hist=histogram(r.means,36);
+ const bars=hist.map(b=>({x:(b.x0+b.x1)/2,y:b.density}));
+ const curve=[];const lo=bars[0].x,hi=bars[bars.length-1].x;
+ for(let i=0;i<=100;i++){const x=lo+(hi-lo)*i/100;curve.push({x,y:normalPDF(x,r.theoryMean,r.theorySd)});}
+ drawBars("cltCv",bars,curve,"#4d9de0");
+ $("cltStats").innerHTML=
+  `<div class="stat">理論平均 μ<br><b>${r.theoryMean.toFixed(4)}</b></div>`+
+  `<div class="stat">模擬平均<br><b>${r.sampleMean.toFixed(4)}</b></div>`+
+  `<div class="stat">理論標準差 σ/√n<br><b>${r.theorySd.toFixed(4)}</b></div>`+
+  `<div class="stat">模擬標準差<br><b>${r.sampleSd.toFixed(4)}</b></div>`;
+ return r;
+}
+function runDist(){
+ const p=distParams[dist],bars=distBars(dist,p),st=distStats(dist,p);
+ $("distDesc").textContent=DIST_UI[dist].desc;
+ drawBars("distCv",bars,null,"#6fe3a5");
+ let extra="";
+ if(dist==="normal")extra=`<div class="stat">P(μ−σ &lt; X &lt; μ+σ)<br><b>${((normalCDF(p.mu+p.sigma,p.mu,p.sigma)-normalCDF(p.mu-p.sigma,p.mu,p.sigma))*100).toFixed(1)}%</b></div>
+ <div class="stat">P(X ≤ μ)<br><b>${(normalCDF(p.mu,p.mu,p.sigma)*100).toFixed(1)}%</b></div>`;
+ else{const total=bars.reduce((a,b)=>a+b.y,0);
+   const mode=bars.reduce((a,b)=>b.y>a.y?b:a,bars[0]);
+   extra=`<div class="stat">機率總和 Σ PMF<br><b>${total.toFixed(4)}</b></div><div class="stat">最可能值（眾數）<br><b>${mode.x}（${(mode.y*100).toFixed(1)}%）</b></div>`;}
+ $("distStats").innerHTML=
+  `<div class="stat">平均數 E[X]<br><b>${st.mean.toFixed(4)}</b></div>`+
+  `<div class="stat">變異數 Var(X)<br><b>${st.variance.toFixed(4)}</b></div>`+
+  `<div class="stat">標準差 SD<br><b>${Math.sqrt(st.variance).toFixed(4)}</b></div>`+extra;
+}
+function buildDistSliders(){
+ const box=$("distSliders");box.innerHTML="";
+ DIST_UI[dist].sliders.forEach(([k,label,min,max,step])=>{
+   const lab=document.createElement("label");
+   lab.innerHTML=`${label} <b>${distParams[dist][k]}</b>`;
+   const inp=document.createElement("input");
+   inp.type="range";inp.min=min;inp.max=max;inp.step=step;inp.value=distParams[dist][k];
+   inp.addEventListener("input",()=>{distParams[dist][k]=+inp.value;lab.querySelector("b").textContent=inp.value;runDist();});
+   lab.appendChild(inp);box.appendChild(lab);});
+}
+function runLLN(){
+ const trials=+$("llnTrials").value;$("llnTrialsVal").textContent=trials;
+ const r=llnRun(llnType,trials);
+ const cv=$("llnCv"),ctx=ctxOf("llnCv");
+ if(ctx){const W=cv.width,H=cv.height,pad=52;ctx.clearRect(0,0,W,H);
+   const ys=r.series.map(s=>s.avg);
+   let ymin=Math.min(r.target,...ys),ymax=Math.max(r.target,...ys);
+   const padY=(ymax-ymin)*0.15||0.1;ymin-=padY;ymax+=padY;
+   const X=n=>pad+Math.log10(n)/Math.log10(trials)*(W-pad-16);
+   const Y=v=>H-36-(v-ymin)/(ymax-ymin)*(H-66);
+   ctx.strokeStyle="#3a5578";ctx.beginPath();ctx.moveTo(pad,14);ctx.lineTo(pad,H-36);ctx.lineTo(W-14,H-36);ctx.stroke();
+   ctx.strokeStyle="#ffb020";ctx.setLineDash([6,5]);ctx.beginPath();
+   ctx.moveTo(pad,Y(r.target));ctx.lineTo(W-14,Y(r.target));ctx.stroke();ctx.setLineDash([]);
+   ctx.strokeStyle="#6fe3a5";ctx.lineWidth=2;ctx.beginPath();
+   r.series.forEach((s,i)=>i?ctx.lineTo(X(s.n),Y(s.avg)):ctx.moveTo(X(s.n),Y(s.avg)));ctx.stroke();
+   ctx.fillStyle="#9db1cf";ctx.font="14px system-ui";
+   ctx.fillText("理論值 "+r.target,pad+6,Y(r.target)-8);
+   ctx.fillText("試驗次數（對數尺度）→ "+trials,W-230,H-14);
+ }
+ $("llnStats").innerHTML=
+  `<div class="stat">理論期望值<br><b>${r.target}</b></div>`+
+  `<div class="stat">${trials} 次後平均<br><b>${r.final.toFixed(4)}</b></div>`+
+  `<div class="stat">與理論差距<br><b>${Math.abs(r.final-r.target).toFixed(4)}</b></div>`;
+ return r;
+}
+document.querySelectorAll("#cltSrc button").forEach(b=>b.addEventListener("click",()=>{
+ cltSource=b.dataset.src;document.querySelectorAll("#cltSrc button").forEach(x=>x.classList.toggle("on",x===b));runCLT();}));
+document.querySelectorAll("#distTabs button").forEach(b=>b.addEventListener("click",()=>{
+ dist=b.dataset.dist;document.querySelectorAll("#distTabs button").forEach(x=>x.classList.toggle("on",x===b));
+ buildDistSliders();runDist();}));
+document.querySelectorAll("#llnTabs button").forEach(b=>b.addEventListener("click",()=>{
+ llnType=b.dataset.lln;document.querySelectorAll("#llnTabs button").forEach(x=>x.classList.toggle("on",x===b));runLLN();}));
+$("cltRun").addEventListener("click",runCLT);
+$("cltN").addEventListener("input",runCLT);
+$("cltCount").addEventListener("input",()=>{$("cltCountVal").textContent=$("cltCount").value;});
+$("llnRun").addEventListener("click",runLLN);
+$("llnTrials").addEventListener("input",()=>{$("llnTrialsVal").textContent=$("llnTrials").value;});
+buildDistSliders();runCLT();runDist();runLLN();
+window.__app={makeRng,binomialPMF,poissonPMF,normalPDF,normalCDF,erf,distStats,distBars,
+ cltRun,llnRun,histogram,SOURCES,logGamma,
+ getState:()=>({cltSource,dist,llnType,distParams})};
+</script>
+</body>
+</html>
